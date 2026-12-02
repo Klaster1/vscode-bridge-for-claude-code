@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.0] - 2026-12-02
+
+### Added
+
+- Text you select in the Markdown preview reaches Claude, as it does in the Markdown Editor.
+
 ## [0.10.0] - 2026-10-24
 
 ### Added

@@ -21,7 +21,7 @@ await check('the package script allows the * activation event, so vsce does not 
 
 // An extension that another extension's start activates must be active before it: the Markdown extension, when a Markdown Editor tab comes back, and Claude Code, when its chat tab or side bar view does. test/startup-race.ts and scripts/verify-chat-highlighting.ts show the failure.
 await check('the bridge activates on the events that start the extensions it patches', () => {
-	for (const event of ['onCustomEditor:vscode.markdown.editor', 'onWebviewPanel:claudeVSCodePanel', 'onView:claudeVSCodeSidebar', 'onView:claudeVSCodeSidebarSecondary']) {
+	for (const event of ['onCustomEditor:vscode.markdown.editor', 'onWebviewPanel:markdown.preview', 'onCustomEditor:vscode.markdown.preview.editor', 'onWebviewPanel:claudeVSCodePanel', 'onView:claudeVSCodeSidebar', 'onView:claudeVSCodeSidebarSecondary']) {
 		assert.ok(manifest.activationEvents.includes(event), `package.json has no ${event} activation event`);
 	}
 });

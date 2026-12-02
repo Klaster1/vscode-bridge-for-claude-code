@@ -1,8 +1,8 @@
 {
-	"hash": "81c79f6a4cbfde9805f58eb39fa4a823ffd3843d3d269dc67cfe58d15b35f10e",
+	"hash": "80766e7f9fec2130f51a13662fdf5d0b2dcbb21032df6fee736d81b0dfa0d906",
 	"files": {
-		"package.json": "eea204629dd45f69d073d85965fe9d0e64cd1814b9e2e84edcbb28e110f4be48",
-		"scripts/generate-screenshots.ts": "568209de42f9c867bef41e3ee010efbda734fc77f313e4dd0b7248f64d956da4",
+		"package.json": "471628d88519650c95a214f8faf648c8f2db08cd1ec088be4aae3b93e026df8f",
+		"scripts/generate-screenshots.ts": "14bc140e4d4cec1dc981ed39906db5d685a9f8d02e9eb029337ec0cee4b405d0",
 		"scripts/screenshot-fixture/docs/forecast-api.md": "6ab5f1aa78e0497f6c1775eb58be2aa5fbfb3696ac63e57feb648b188eff0d42",
 		"scripts/screenshot-fixture/package.json": "57eb6bad716f2dbd4b20240a82c03702635e7e558a9e07193c2d48ba4951a2bc",
 		"scripts/screenshot-fixture/public/index.html": "884e8759adce3acfcc22a65d5c4bf5f3292e448af95d998d91b79832c60f1dac",
@@ -21,5 +21,5 @@
 		"docs/social.png"
 	],
 	"vscode": "1.143.1",
-	"claudeCode": "2.1.309"
+	"claudeCode": "2.1.334"
 }

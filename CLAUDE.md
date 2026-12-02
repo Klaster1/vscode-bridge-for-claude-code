@@ -30,7 +30,8 @@ and Claude Code at runtime so that Claude sees what the user has open.
   - `scripts/launcher.ts`: the stdio MCP server. It finds the window for its working directory
     and relays bytes to it.
   - `scripts/prompt-hook.ts`: the `UserPromptSubmit` hook. It adds the shared browser pages, the
-    open images and the selection in the Markdown Editor or a SemanticDiff diff to each prompt.
+    open images and the selection in the Markdown Editor, the Markdown preview or a SemanticDiff
+    diff to each prompt.
   - `scripts/discovery.ts`: where a window records its pipe and token, and how the launcher
     finds the window for a folder. The extension imports it from here.
   - `skills/`: the skills that show Claude how to use the tools. `src/instructions.ts` names
@@ -66,9 +67,11 @@ is `out/extension/main.js` and `out/webview/script.js` in its extension folder,
 
 | Internal | Patch | Where to check |
 |----------|-------|----------------|
-| The `html` getter and setter and `postMessage` on the webview prototype that all extensions share | SemanticDiff selection; finding Claude Code's chat webviews | `ExtHostWebview`, in VS Code's `src/vs/workbench/api/common/extHostWebview.ts` |
-| The `webview` getter on the webview panel prototype that all extensions share, which tells which panel shows a page | SemanticDiff selection: whether its page is in front, in any extension's tab | `ExtHostWebviewPanel`, in VS Code's `src/vs/workbench/api/common/extHostWebviewPanels.ts` |
+| The `html` getter and setter and `postMessage` on the webview prototype that all extensions share | SemanticDiff and Markdown preview selection; finding Claude Code's chat webviews | `ExtHostWebview`, in VS Code's `src/vs/workbench/api/common/extHostWebview.ts` |
+| The `webview` getter on the webview panel prototype that all extensions share, which tells which panel shows a page | SemanticDiff and Markdown preview selection: whether the page is in front, in any extension's tab | `ExtHostWebviewPanel`, in VS Code's `src/vs/workbench/api/common/extHostWebviewPanels.ts` |
 | The Markdown extension's provider for `vscode.markdown.editor`: it registers with `window.registerCustomEditorProvider` on its own `vscode` API object, and its `resolveCustomTextEditorNavigation(document, panel, token)` returns a controller with `selection` and `onDidChangeSelection` (the proposed `customTextEditorNavigation` API, VS Code 1.142+) | Markdown Editor selection | `ExtHostCustomEditors`, in VS Code's `src/vs/workbench/api/common/extHostCustomEditors.ts`; `markdownEditorProvider.ts` and `markdownEditorNavigation.ts` in `extensions/markdown-language-features/src/preview/` |
+| The Markdown preview's page (`markdown.preview` and `vscode.markdown.preview.editor`): `id="vscode-markdown-preview-data"` with the file's URI as `source` in its HTML-escaped `data-settings`, a `nonce` on its scripts, a literal `<head>`, one `acquireVsCodeApi()` call, and `data-line` (the 0-based source line) on each rendered block | Markdown preview selection | `previewContentProvider.ts` (`renderDocument`) in `extensions/markdown-language-features/src/preview/`, and `preview-src/index.ts` |
+| The `updateContent` message the Markdown extension posts to a preview, with the file's URI as `source`: a preview that follows the active editor switches files with it | Markdown preview selection | `preview.ts` in `extensions/markdown-language-features/src/preview/` |
 | SemanticDiff's page: `<title>SemanticDiff</title>`, `id="old-path"` and `id="new-path"`, and `initialState = JSON.parse(decodeURIComponent("…"))` with `input.original`, `input.modified` and `title`. SemanticDiff reads `panel.webview` in the statement that sets the page, and the page builds itself from `getState()` before `initialState` | SemanticDiff selection | `out/webview/index.html` is the template; search `main.js` for `setWebviewHTML`, and `script.js` for `getState()` |
 | The `SetState` message SemanticDiff posts to its page, with the same `state` fields | SemanticDiff selection | search `main.js` for `"SetState"` |
 | The viewer in SemanticDiff's page: the only class that assigns `this.selectionText`; its `selection` (`start` and `end` as `row`, `line`, `offset`, and `leftSide`, `hasOffset`); `renderer.rows` (`type` 2 with `left` and `right` items `{ canSelect, line.text, code.text }`, `type` 1 for collapsed lines); `renderer.simplifySelection`; and its `updateSelectionText` and `clear` methods | SemanticDiff selection | search `script.js` for `selectionText` and `getSelectionText` |
@@ -89,7 +92,9 @@ The `*` activation event stays: the `onDidChangeTextEditorSelection` wrapper mus
 before Claude Code subscribes. The same goes for the Markdown Editor wrapper, which must be in
 place before the Markdown extension registers its editor, and for the chat page patch, which must be in
 place before Claude Code sets its page. A Markdown Editor tab that VS Code restores activates the
-Markdown extension (`onCustomEditor:vscode.markdown.editor`), and a chat tab or side bar view
+Markdown extension (`onCustomEditor:vscode.markdown.editor`), and so does a restored Markdown
+preview (`onWebviewPanel:markdown.preview`, `onCustomEditor:vscode.markdown.preview.editor`),
+which sets its page then. A chat tab or side bar view
 activates Claude Code (`onWebviewPanel:claudeVSCodePanel`, `onView:claudeVSCodeSidebar`,
 `onView:claudeVSCodeSidebarSecondary`), before VS Code sends `*`. A registration the wrapper
 missed is lost until the next reload. So the bridge lists these events too: it then starts in
@@ -101,8 +106,8 @@ light: `extension.ts` imports the MCP SDK, the tools and the prompt renderer laz
 `test/activation-check.ts` fails if a static import brings them back.
 
 The tests check the patches against a stand-in, not against Claude Code. After a Claude Code
-update, check them in a real VS Code with Claude Code: select text in a Markdown Editor and in a
-SemanticDiff diff, open an image after a text file and check that the chip names it (and goes when
+update, check them in a real VS Code with Claude Code: select text in a Markdown Editor, in a
+Markdown preview and in a SemanticDiff diff, open an image after a text file and check that the chip names it (and goes when
 the image closes with no editor left), check the selection chip and the CLI over `/ide`, and open a chat link to a
 `.md` file. Run `npm run verify-chat-highlighting` as well: it drives the real Claude Code with an
 API stub that streams one reply, and checks the chat code colors in a past session, in a streaming

@@ -1,8 +1,8 @@
 // Claude Code UserPromptSubmit hook: tells Claude what the user has in view in
 // the VS Code window of this session and Claude Code itself does not report:
 // integrated-browser pages shared with the agent, image files open in an editor
-// group, and text selected in the Markdown Editor or a SemanticDiff diff unless it
-// already reached the Claude Code surface that runs this session (its selection
+// group, and text selected in the Markdown Editor, the Markdown preview or a
+// SemanticDiff diff unless it already reached the Claude Code surface that runs this session (its selection
 // chip, or the CLI).
 // It runs before each prompt is sent.
 //
@@ -121,7 +121,7 @@ try {
 		const selections = textOf(results.get(4));
 		if (selections.startsWith('- ')) {
 			sections.push([
-				'Text the user has selected in VS Code\'s Markdown Editor, one entry per editor group (this reflects the moment the prompt was sent):',
+				'Text the user has selected in VS Code\'s Markdown Editor or Markdown preview, one entry per editor group (this reflects the moment the prompt was sent):',
 				'',
 				selections,
 				'',

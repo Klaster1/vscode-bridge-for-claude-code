@@ -446,7 +446,7 @@ try {
 		await call('execute_command', { command: 'workbench.action.closeActiveEditor' });
 	}
 	{
-		await expectText('markdown_editor_selection, no Markdown Editor in front', 'markdown_editor_selection', {}, /No Markdown Editor is in front/);
+		await expectText('markdown_editor_selection, no Markdown Editor in front', 'markdown_editor_selection', {}, /No Markdown Editor or Markdown preview is in front/);
 		// The built-in Markdown Editor has no selection API; the bridge reads it from the page.
 		const notes = readFileSync(join(workspace, 'notes.md'), 'utf8');
 		await call('execute_command', { command: 'vscode.openWith', args: [{ $uri: 'notes.md' }, 'vscode.markdown.editor'] });
@@ -553,7 +553,118 @@ try {
 		}
 		await call('execute_command', { command: 'standin.close' });
 		await call('execute_command', { command: 'workbench.action.closeActiveEditor' });
-		await expectText('markdown_editor_selection, editor closed', 'markdown_editor_selection', {}, /No Markdown Editor is in front/);
+		await expectText('markdown_editor_selection, editor closed', 'markdown_editor_selection', {}, /No Markdown Editor or Markdown preview is in front/);
+	}
+
+	{
+		// The Markdown preview has no selection API either; the bridge reads it from the page and maps it to the file's lines.
+		const notes = readFileSync(join(workspace, 'notes.md'), 'utf8').split(/\r?\n/);
+		const paragraph = notes.findIndex(l => l.startsWith('Second')); // 0-based
+		const selectionNow = async () => textOf(await call('markdown_editor_selection', {}));
+		const until = async (done: (t: string) => boolean, ms = 20_000): Promise<string> => {
+			let t = await selectionNow();
+			for (const end = Date.now() + ms; !done(t) && Date.now() < end; t = await selectionNow()) {
+				await sleep(500);
+			}
+			return t;
+		};
+		/** A word in a block of the preview, in the workbench page's coordinates: its left and right edges and its middle row. */
+		const previewWord = async (block: string, word: string): Promise<{ page: Page; left: number; right: number; y: number }> => {
+			cdp ??= await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`);
+			const find = `(() => {
+				if (!document.getElementById('vscode-markdown-preview-data')) { return null; }
+				const el = [...document.querySelectorAll('.markdown-body [data-line]')].find(e => e.textContent === ${JSON.stringify(block)});
+				const text = el && el.firstChild;
+				const i = text && text.nodeType === 3 ? text.data.indexOf(${JSON.stringify(word)}) : -1;
+				if (i < 0) { return null; }
+				const range = document.createRange();
+				range.setStart(text, i);
+				range.setEnd(text, i + ${word.length});
+				const b = range.getBoundingClientRect();
+				return { left: b.left, right: b.right, y: b.top + b.height / 2 };
+			})()`;
+			for (const end = Date.now() + 30_000; Date.now() < end; await sleep(500)) {
+				for (const page of cdp.contexts().flatMap(c => c.pages())) {
+					for (const frame of page.frames()) {
+						const at = await frame.evaluate(find).catch(() => null) as { left: number; right: number; y: number } | null;
+						const box = at && await (await frame.frameElement().catch(() => null))?.boundingBox();
+						if (at && box) {
+							return { page, left: box.x + at.left, right: box.x + at.right, y: box.y + at.y };
+						}
+					}
+				}
+			}
+			throw new Error(`no Markdown preview showing "${word}" in "${block}"`);
+		};
+		// A drag, not a double-click: a double-click in the preview opens the file in the text editor (markdown.preview.doubleClickToSwitchToEditor).
+		const dragWord = async (block: string, word: string) => {
+			const at = await previewWord(block, word);
+			await at.page.mouse.move(at.left + 1, at.y);
+			await at.page.mouse.down();
+			await sleep(300);
+			await at.page.mouse.move(at.right - 1, at.y, { steps: 5 });
+			await sleep(300);
+			await at.page.mouse.up();
+		};
+		await call('execute_command', { command: 'markdown.showPreview', args: [{ $uri: 'notes.md' }] });
+		await call('execute_command', { command: 'standin.open' }); // Beside the preview, which keeps the focus.
+		await sleep(3000);
+
+		let count = (await chipSelections()).length;
+		await dragWord('Second paragraph.', 'paragraph');
+		const wordChip = (await chipSelectionsAfter(count, last => last?.selectedText === 'paragraph')).at(-1);
+		await check('Markdown preview: Claude Code webview receives a selected word with its line and columns', async () =>
+			/notes\.md$/.test(wordChip?.filePath ?? '') && wordChip?.startLine === paragraph + 1 && wordChip.endLine === paragraph + 1
+			&& wordChip.startColumn === 7 && wordChip.endColumn === 16 && wordChip.selectedText === 'paragraph' || JSON.stringify(wordChip).slice(0, 300));
+		await check('Markdown preview: Claude Code CLI listener receives the word', async () => {
+			const got = await cliSelections();
+			return got.some(s => s.text === 'paragraph') || JSON.stringify(got).slice(0, 300);
+		});
+		const wordTool = await until(t => t.includes('shown in Claude Code'));
+		console.log(`\n--- markdown_editor_selection after a selection in the Markdown preview ---\n${wordTool}`);
+		await check('markdown_editor_selection returns the preview\'s selection', async () =>
+			new RegExp(`notes\\.md, Markdown preview, active, line ${paragraph + 1}, shown in Claude Code's selection chip[^\\n]*selected text:\\n\`\`\`\\nparagraph\\n\`\`\``).test(lf(wordTool)!) || wordTool.slice(0, 300));
+		{
+			const unconnected = hookContext(runHook(workspace, 'cli-without-vscode').stdout) ?? '';
+			results.push({ name: 'prompt hook reports a Markdown preview selection', ok: /Markdown preview/.test(unconnected) && unconnected.includes(`line ${paragraph + 1}`) && unconnected.includes('paragraph'), note: unconnected.slice(0, 200) });
+			const chip = hookContext(runHook(workspace).stdout) ?? '';
+			results.push({ name: 'prompt hook skips a Markdown preview selection the chip shows', ok: !chip.includes('Markdown preview'), note: chip.slice(0, 200) });
+		}
+
+		// A click leaves a cursor.
+		count = (await chipSelections()).length;
+		{
+			const at = await previewWord('First paragraph.', 'First');
+			await at.page.mouse.click(at.left + 1, at.y);
+		}
+		const cursorChip = (await chipSelectionsAfter(count, last => last?.selectedText === undefined)).at(-1);
+		const first = notes.findIndex(l => l.startsWith('First'));
+		await check('Markdown preview: a click reaches Claude Code as a cursor line', async () =>
+			cursorChip?.startLine === first + 1 && cursorChip.endLine === first + 1 && cursorChip.selectedText === undefined && /notes\.md$/.test(cursorChip.filePath) || JSON.stringify(cursorChip).slice(0, 300));
+		const cursorTool = await until(t => t.includes('cursor on line'));
+		await check('markdown_editor_selection reports the preview\'s cursor line', async () =>
+			new RegExp(`notes\\.md, Markdown preview, active: nothing selected, cursor on line ${first + 1}\\.`).test(cursorTool) || cursorTool.slice(0, 300));
+
+		// Focus the stand-in's group and come back: Claude Code may have cleared its chip meanwhile.
+		await dragWord('Second paragraph.', 'paragraph');
+		const beforeRefocus = (await chipSelectionsAfter(count, last => last?.selectedText === 'paragraph')).length;
+		await call('execute_command', { command: 'workbench.action.focusSecondEditorGroup' });
+		await call('execute_command', { command: 'workbench.action.focusFirstEditorGroup' });
+		const refocused = await chipSelectionsAfter(beforeRefocus);
+		await check('a Markdown preview coming to the front sends its selection again', async () =>
+			refocused.length > beforeRefocus && refocused.at(-1)?.selectedText === 'paragraph' || `${beforeRefocus} -> ${refocused.length} posts`);
+		await call('execute_command', { command: 'workbench.action.closeActiveEditor' });
+
+		// The preview as an editor of its own: Reopen Editor With > Markdown Preview.
+		await call('execute_command', { command: 'vscode.openWith', args: [{ $uri: 'notes.md' }, 'vscode.markdown.preview.editor'] });
+		count = (await chipSelections()).length;
+		await dragWord('First paragraph.', 'paragraph');
+		const editorChip = (await chipSelectionsAfter(count, last => last?.selectedText === 'paragraph' && last.startLine === first + 1)).at(-1);
+		await check('Markdown preview editor: Claude Code webview receives the word', async () =>
+			editorChip?.startLine === first + 1 && editorChip.startColumn === 6 && editorChip.endColumn === 15 && /notes\.md$/.test(editorChip.filePath) || JSON.stringify(editorChip).slice(0, 300));
+		await call('execute_command', { command: 'standin.close' });
+		await call('execute_command', { command: 'workbench.action.closeActiveEditor' });
+		await expectText('markdown_editor_selection, preview closed', 'markdown_editor_selection', {}, /No Markdown Editor or Markdown preview is in front/);
 	}
 
 	{
