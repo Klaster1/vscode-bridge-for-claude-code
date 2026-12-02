@@ -8,6 +8,7 @@ import { approval, autoApprove, pageSelection, sharedPages } from './browserPage
 import { browserSelectionDelivered } from './browserSelection.ts';
 import { imageOf } from './imageSelection.ts';
 import { markdownEditorSelections } from './markdownSelection.ts';
+import { markdownPreviewSelections } from './markdownPreviewSelection.ts';
 import { semanticDiffSelections } from './semanticDiffSelection.ts';
 import { safeStringify, toolResultToContent } from './render.ts';
 import { webviewSelectionRunning } from './webviewSelection.ts';
@@ -467,7 +468,7 @@ const fenceFor = (t: string): string => '`'.repeat(Math.max(3, ...[...t.matchAll
 const markdownEditorSelectionTool: BridgeTool = {
 	definition: {
 		name: 'markdown_editor_selection',
-		description: 'The text the user has selected in VS Code\'s rich Markdown Editor: the front tab of each editor group that shows one. Returns the file path, the 1-based line range and the selected text; with nothing selected, the cursor line. Claude Code\'s own IDE context does not report this editor.',
+		description: 'The text the user has selected in VS Code\'s rich Markdown Editor or in its Markdown preview: the front tab of each editor group that shows one. Returns the file path, the 1-based line range and the selected text; with nothing selected, the cursor line. In the preview, the text is the file\'s where the selection maps to it exactly, else the text the preview shows, with the lines that hold it. Claude Code\'s own IDE context does not report either.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -479,19 +480,20 @@ const markdownEditorSelectionTool: BridgeTool = {
 	},
 	async call(args) {
 		if (!webviewSelectionRunning()) {
-			return text('The Markdown Editor selection is not being read: vscodeBridge.markdownEditor.selection is off, or the output channel says why it could not start. After turning it on, reload the window.');
+			return text('The Markdown Editor and Markdown preview selections are not being read: vscodeBridge.markdownEditor.selection is off, or the output channel says why it could not start. After turning it on, reload the window.');
 		}
 		const maxChars = typeof args['maxChars'] === 'number' ? args['maxChars'] : 4000;
 		const entries: string[] = [];
-		for (const { uri, active, selection, delivered } of markdownEditorSelections()) {
+		const editors = [...markdownEditorSelections().map(e => ({ ...e, preview: false })), ...(await markdownPreviewSelections()).map(p => ({ ...p, preview: true }))];
+		for (const { uri, active, selection, delivered, preview } of editors) {
 			const surface = args['skipDeliveredTo'];
 			if ((surface === 'chip' || surface === 'cli') && delivered[surface]) {
 				continue;
 			}
-			const name = `${uri.scheme === 'file' ? uri.fsPath : uri.toString()}${active ? ' (active)' : ''}`;
+			const name = `${uri.scheme === 'file' ? uri.fsPath : uri.toString()}${preview ? `, Markdown preview${active ? ', active' : ''}` : active ? ' (active)' : ''}`;
 			if (!selection) {
 				if (args['selectedOnly'] !== true) {
-					entries.push(`- ${name}: no selection reported. Reload the window if the bridge started after it opened.`);
+					entries.push(preview ? `- ${name}: nothing selected.` : `- ${name}: no selection reported. Reload the window if the bridge started after it opened.`);
 				}
 			} else if (!selection.text) {
 				if (args['selectedOnly'] !== true) {
@@ -504,7 +506,7 @@ const markdownEditorSelectionTool: BridgeTool = {
 				entries.push(`- ${name}, ${lines}${delivered.chip ? ', shown in Claude Code\'s selection chip' : ''}${delivered.cli ? ', sent to Claude Code in the terminal' : ''}, selected text:\n${fence}\n${shown}\n${fence}`);
 			}
 		}
-		return text(entries.length ? entries.join('\n') : args['skipDeliveredTo'] ? 'No Markdown Editor has selected text beyond what Claude Code already has.' : args['selectedOnly'] === true ? 'No Markdown Editor has selected text.' : 'No Markdown Editor is in front in an editor group.');
+		return text(entries.length ? entries.join('\n') : args['skipDeliveredTo'] ? 'No Markdown Editor or Markdown preview has selected text beyond what Claude Code already has.' : args['selectedOnly'] === true ? 'No Markdown Editor or Markdown preview has selected text.' : 'No Markdown Editor or Markdown preview is in front in an editor group.');
 	},
 };
 

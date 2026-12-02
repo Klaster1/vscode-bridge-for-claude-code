@@ -1,10 +1,20 @@
-// The few 'vscode' classes src/render.ts and src/semanticDiffSelection.ts touch, so
-// test/render-check.ts and test/semantic-diff-check.ts run in plain Node without a
+// The few 'vscode' classes src/render.ts, src/semanticDiffSelection.ts and
+// src/markdownPreviewSelection.ts touch, so their offline checks run in plain Node without a
 // VS Code instance.
 
 export class Uri {
 	scheme = 'file';
 	fsPath = '';
+	#value = '';
+	static parse(value: string): Uri {
+		const uri = new Uri();
+		uri.scheme = value.slice(0, value.indexOf(':'));
+		uri.#value = value;
+		return uri;
+	}
+	toString(): string {
+		return this.#value;
+	}
 }
 export class Position {
 	line: number;

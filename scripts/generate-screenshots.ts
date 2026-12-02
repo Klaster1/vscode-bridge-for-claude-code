@@ -82,6 +82,10 @@ const claudeCodeVersion = (JSON.parse(readFileSync(join(claudeCode, 'package.jso
 console.log(`Claude Code ${claudeCodeVersion} from ${claudeCode}`);
 const claudeCodeCopy = join(extensions, claudeCode.split(/[\\/]/).at(-1)!);
 cpSync(claudeCode, claudeCodeCopy, { recursive: true });
+// A tool that patches the installed Claude Code can keep each shipped file beside it as `<file>.orig`. The copy runs the shipped files: a patch can call code the copy lacks.
+for (const file of readdirSync(claudeCodeCopy, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.orig'))) {
+	cpSync(join(claudeCodeCopy, file), join(claudeCodeCopy, file.slice(0, -'.orig'.length)));
+}
 const claudeExe = join(claudeCodeCopy, 'resources', 'native-binary', 'claude.exe');
 
 // The flags skip the CLI's first-run screens and one-time notices.
@@ -469,9 +473,17 @@ try {
 			}
 		}
 	};
+	let trusted = false;
 	const openClaudePanel = async () => {
 		await command('claude-vscode.editor.open');
 		const claude = await frameWith('[aria-label="Send message"]');
+		// Claude Code asks once, in a modal dialog over the workbench, whether to trust the folder. The dialog blocks every click.
+		const trust = page.getByRole('button', { name: 'Trust folder' });
+		if (!trusted && await trust.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+			await trust.click();
+			await trust.waitFor({ state: 'detached' });
+			trusted = true;
+		}
 		for (const close of await claude.locator('[aria-label="Close banner"]').all()) {
 			await close.click();
 		}

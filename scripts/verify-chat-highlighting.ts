@@ -49,7 +49,12 @@ const claudeCode = join(homedir(), '.vscode', 'extensions', readdirSync(join(hom
 	.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)!);
 const version = (JSON.parse(readFileSync(join(claudeCode, 'package.json'), 'utf8')) as { version: string }).version;
 console.log(`Claude Code ${version} from ${claudeCode}`);
-cpSync(claudeCode, join(extensions, claudeCode.split(/[\\/]/).at(-1)!), { recursive: true });
+const claudeCodeCopy = join(extensions, claudeCode.split(/[\\/]/).at(-1)!);
+cpSync(claudeCode, claudeCodeCopy, { recursive: true });
+// A tool that patches the installed Claude Code can keep each shipped file beside it as `<file>.orig`. The copy runs the shipped files: a patch can call code the copy lacks.
+for (const file of readdirSync(claudeCodeCopy, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.orig'))) {
+	cpSync(join(claudeCodeCopy, file), join(claudeCodeCopy, file.slice(0, -'.orig'.length)));
+}
 const apiKey = 'sk-ant-api03-verify-stub-000000000000000000000';
 writeFileSync(join(claudeConfig, '.claude.json'), JSON.stringify({
 	hasCompletedOnboarding: true, lastOnboardingVersion: version, lastReleaseNotesSeen: version, lastClawdEntranceVersion: version,
