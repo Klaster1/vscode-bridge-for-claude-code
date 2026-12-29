@@ -74,8 +74,13 @@ const writeSettings = (enabled: boolean) => writeFileSync(settingsFile, JSON.str
 // Start disabled, to check the bridge stays off until the setting is turned on.
 writeSettings(false);
 
-// A page for the browser tools.
-const page = createServer((_req, res) => {
+// A page for the browser tools. /login signs in with a cookie, and cookiesSent holds what each URL was requested with.
+const cookiesSent = new Map<string, string>();
+const page = createServer((req, res) => {
+	cookiesSent.set(req.url ?? '', req.headers.cookie ?? '');
+	if (req.url === '/login') {
+		res.setHeader('set-cookie', 'login=user; Max-Age=86400; Path=/');
+	}
 	res.setHeader('content-type', 'text/html');
 	res.end('<title>Bridge test</title><h1 id="h">Before</h1><button onclick="document.getElementById(\'h\').textContent=\'After\'">Press me</button><input id="q" aria-label="Query">');
 });
@@ -411,7 +416,7 @@ try {
 
 	await check('server instructions name only tools the bridge serves', async () => {
 		const text = client!.getInstructions() ?? '';
-		const browserTools = ['shared_browser_pages', 'open_browser_page', 'screenshot_page', 'run_playwright_code'];
+		const browserTools = ['shared_browser_pages', 'open_browser_page', 'open_browser_page_as_user', 'screenshot_page', 'run_playwright_code'];
 		const named = [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
 		const missing = named.filter(n => !has(n) && (has('list_browser_pages') || !browserTools.includes(n)));
 		if (!text || text.length > 4096) {
@@ -1244,6 +1249,52 @@ ${after.stdout}`);
 		const stillShared = await watchSharing('sharing state after Stop Sharing with Agent', 5000);
 		const unshared = runHook(workspace);
 		results.push({ name: 'unshare with the same button', ok: unpressed.startsWith('pressed') && !stillShared && !(hookContext(unshared.stdout) ?? '').includes('shared-by-user'), note: unpressed });
+	}
+	// open_browser_page_as_user opens a tab in the session of the user's own tabs, and the user's share gives it to the page tools.
+	if (has('list_browser_pages')) {
+		const requested = async (path: string): Promise<string | undefined> => {
+			for (const end = Date.now() + 15_000; !cookiesSent.has(path) && Date.now() < end; await sleep(200)) { /* The page loads after the tool returns. */ }
+			return cookiesSent.get(path);
+		};
+		const activeTab = async () => (JSON.parse(textOf(await call('execute_command', { command: 'standin.activeTab' }))) as { uri?: string }).uri ?? '';
+		await call('execute_command', { command: 'workbench.action.browser.open', args: [`${pageUrl}login`] });
+		await requested('/login');
+		await sleep(1000);
+		await call('open_files', { paths: ['src/greet.ts'] });
+		await expectText('open_browser_page_as_user asks for the share', 'open_browser_page_as_user', { url: `${pageUrl}?as-user` }, /Share with Agent[\s\S]*shared_browser_pages/);
+		await check('open_browser_page_as_user uses the login of the user\'s own tab', async () => {
+			const sent = await requested('/?as-user');
+			return sent === 'login=user' || `cookies sent: ${sent ?? 'the page was not requested'}`;
+		});
+		await check('open_browser_page_as_user leaves the user\'s file in front', async () => /greet\.ts$/.test(await activeTab()) || await activeTab());
+		await check('the page is not shared before the user shares it', async () => {
+			const t = textOf(await call('shared_browser_pages', { snapshot: false }));
+			return !t.includes('?as-user') || t.slice(0, 300);
+		});
+		await check('open_browser_page_as_user rejects a URL that is not http or https', async () => {
+			const r = await call('open_browser_page_as_user', { url: 'example.com' });
+			return r.isError && /not a full http/.test(textOf(r)) || textOf(r);
+		});
+		await call('execute_command', { command: 'workbench.action.nextEditorInGroup' }); // The tab opened next to the file.
+		await sleep(1000);
+		const shared = pressButton('Share with Agent');
+		let listing = '';
+		for (const end = Date.now() + 10_000; !listing.includes('?as-user') && Date.now() < end; await sleep(300)) {
+			listing = textOf(await call('shared_browser_pages', { snapshot: false }));
+		}
+		const userPageId = /\?as-user\s+Page ID: ([0-9a-f-]{36})/.exec(listing)?.[1];
+		results.push({ name: 'the user\'s share gives the page to shared_browser_pages', ok: !!userPageId, note: userPageId ? '' : `${shared}: ${listing.slice(0, 200)}` });
+		if (userPageId) {
+			await call('click_element', { pageId: userPageId, selector: 'button', element: 'Press me button' });
+			await expectText('the page tools work on the shared page', 'read_page', { pageId: userPageId }, /After/);
+			await tryConfirming('navigate_page', { pageId: userPageId, type: 'url', url: `${pageUrl}?as-user-next` }, /\?as-user-next/);
+		}
+		await tryConfirming('open_browser_page', { url: `${pageUrl}?isolated`, forceNew: true }, /Page ID/);
+		await check('open_browser_page stays without the user\'s login', async () => {
+			const sent = await requested('/?isolated');
+			return sent === '' || `cookies sent: ${sent ?? 'the page was not requested'}`;
+		});
+		await call('execute_command', { command: 'workbench.action.browser.closeAll' });
 	}
 	// A page in front in the integrated browser reaches Claude Code's chip as an opened file, and its selected text as a selection.
 	// Reading the selection runs Playwright code, so it needs the auto-approve setting; the proposed API is on for the whole run.

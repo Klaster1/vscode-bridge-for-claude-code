@@ -40,7 +40,7 @@ if (!run('claude', ['plugin', 'marketplace', 'add', root]) || !run('claude', ['p
 const indent = (text: string): string => text.replace(/^/gm, '     ');
 manual.push(
 	'Reload each open VS Code window (Developer: Reload Window), so it runs the installed version. Skip this if you restart VS Code in the next step.',
-	'Let Claude use the browser without confirmation dialogs. Run Preferences: Configure Runtime Arguments in VS Code, add this line to argv.json and restart VS Code:\n\n'
+	'Let Claude use the browser without confirmation dialogs, and open pages with your saved logins. Run Preferences: Configure Runtime Arguments in VS Code, add this line to argv.json and restart VS Code:\n\n'
 		+ indent(`"enable-proposed-api": ["${extensionId}"]`),
 	'Start a new Claude Code session in the workspace\'s first folder or a folder below it. /mcp lists plugin:vscode-bridge:vscode-tools as connected, and the "VS Code Bridge for Claude Code" output channel in VS Code logs each call.',
 );

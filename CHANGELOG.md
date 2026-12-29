@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0] - 2026-12-29
+
+### Added
+
+- Claude can open a page in a browser tab that uses your saved logins, for you to share with it.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

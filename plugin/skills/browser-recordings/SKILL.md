@@ -11,6 +11,9 @@ The browser-screenshots skill covers the tool's environment and its 5-second def
 
 ## Before you record
 
+- **Pick the tab.** Open the page with `open_browser_page`. For a site that needs the user's
+  sign-in, call `open_browser_page_as_user` and ask the user to click "Share with Agent" on the
+  tab. `shared_browser_pages` then gives its page ID.
 - **Keep the page on screen.** Chromium stops painting a page whose editor tab is in the
   background or whose window is covered. The video then comes out about one second long. Ask the
   user to keep the page's editor tab visible for the recording.

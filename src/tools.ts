@@ -4,7 +4,7 @@
 
 import * as vscode from 'vscode';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
-import { approval, autoApprove, pageSelection, sharedPages } from './browserPages.ts';
+import { approval, autoApprove, openTabAsUser, pageSelection, sharedPages } from './browserPages.ts';
 import { browserSelectionDelivered } from './browserSelection.ts';
 import { imageOf } from './imageSelection.ts';
 import { markdownEditorSelections } from './markdownSelection.ts';
@@ -383,6 +383,28 @@ function forwardedTools(): BridgeTool[] {
 	return out;
 }
 
+// --- open_browser_page_as_user -----------------------------------------------
+
+const openBrowserPageAsUser: BridgeTool = {
+	definition: {
+		name: 'open_browser_page_as_user',
+		description: 'Open a URL in an integrated-browser tab that uses the user\'s saved logins. Use it for sites that need the user\'s sign-in; use open_browser_page for everything else. The tab opens in the background and you cannot see it until the user clicks "Share with Agent" on it, so ask them to. When shared_browser_pages already lists a page the user shared on that site, use navigate_page on that page instead: it needs no new click.',
+		inputSchema: {
+			type: 'object',
+			properties: { url: { type: 'string', description: 'Full http or https URL.' } },
+			required: ['url'],
+		},
+	},
+	async call(args) {
+		const url = str(args['url'], 'url');
+		if (!/^https?:$/.test(URL.parse(url)?.protocol ?? '')) {
+			return text(`"${url}" is not a full http or https URL.`, true);
+		}
+		await openTabAsUser(url);
+		return text(`Opened ${url} in a background tab with the user's saved logins. You cannot see the page yet. Ask the user to select the tab, sign in if the site asks for it, and click "Share with Agent" in the page's toolbar. After they say it is shared, find the page with shared_browser_pages and pass its page ID to the other browser tools. A sign-in can change the page's URL.`);
+	},
+};
+
 // --- shared_browser_pages ----------------------------------------------------
 
 const sharedBrowserPages: BridgeTool = {
@@ -560,6 +582,6 @@ const semanticDiffSelectionTool: BridgeTool = {
 
 export function allTools(info: () => object): BridgeTool[] {
 	const forwardedNow = forwardedTools();
-	const browser = forwardedNow.some(t => t.definition.name === 'list_browser_pages') ? [sharedBrowserPages] : [];
+	const browser = forwardedNow.some(t => t.definition.name === 'list_browser_pages') ? [openBrowserPageAsUser, sharedBrowserPages] : [];
 	return [getDiagnostics, renameSymbol, executeCommand, listCommands, openFiles, listWorkspacesTool(info), visibleImagesTool, markdownEditorSelectionTool, semanticDiffSelectionTool, ...forwardedNow, ...browser];
 }

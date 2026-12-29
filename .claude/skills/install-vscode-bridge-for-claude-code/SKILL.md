@@ -41,7 +41,8 @@ The bridge is on in every VS Code window by default. To turn it off in one works
    a numbered list, "What is left to do by hand", with this clone's paths filled in. A step
    that failed appears at the top of that list, with the command to run.
 3. **Skip the browser confirmations**, if the user wants it. Without this, VS Code shows a
-   dialog before `open_browser_page`, `navigate_page` and `run_playwright_code` run.
+   dialog before `open_browser_page`, `navigate_page` and `run_playwright_code` run, and
+   `open_browser_page_as_user` fails.
    1. In `~/.vscode/argv.json`, add `"enable-proposed-api": ["klaster1.vscode-bridge-for-claude-code"]`.
       If the key exists, add the ID to its array. The user can open the file with the
       VS Code command **Preferences: Configure Runtime Arguments**.

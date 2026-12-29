@@ -1,5 +1,5 @@
 // The few 'vscode' classes src/render.ts, src/semanticDiffSelection.ts and
-// src/markdownPreviewSelection.ts touch, so their offline checks run in plain Node without a
+// src/markdownPreviewSelection.ts touch, and the window src/browserPages.ts opens a tab in, so their offline checks run in plain Node without a
 // VS Code instance.
 
 export class Uri {
@@ -43,6 +43,7 @@ export class Selection extends Range {
 		this.active = active;
 	}
 }
+export const window: Record<string, unknown> = {};
 export class Location {}
 export class MarkdownString {}
 export class TextEdit {}
