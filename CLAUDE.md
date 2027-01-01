@@ -184,6 +184,14 @@ tab. The release workflow uses the top section as the GitHub Release notes.
 ## Workflow
 
 - Work on a branch and open a pull request. Merge it only when the `test` check is green.
+- Merge your pull request as soon as the check is green, in the same task and without asking. If
+  CI still runs, wait for it in a background task. Don't wait for the maintainer's check by hand:
+  a fix that comes out of it goes into the next version.
+- A feature or fix is done when its GitHub Release is published. Until then, the report says what
+  is not merged or not released yet.
+- Before you start a task, look for work left behind: `gh pr list`, `git status` and branches with
+  no pull request. Merge your own open pull request if its check is green. Tell the maintainer about
+  the rest.
 - The maintainer checks each fix or feature by hand. After a change to `src/`, build the VSIX
   with `npm run package` and install it with `code --install-extension <vsix> --force`, before
   you report the work done. Say in the report that it is installed. The end-to-end test does
