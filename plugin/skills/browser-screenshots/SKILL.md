@@ -7,7 +7,9 @@ description: Use when taking screenshots of a page in VS Code's integrated brows
 
 The vscode-tools MCP server drives VS Code's integrated browser. Every browser tool takes a page
 ID. `shared_browser_pages` lists the pages the user shared with you, and `open_browser_page`
-returns the ID of a page it opens.
+returns the ID of a page it opens. For a site that needs the user's sign-in, call
+`open_browser_page_as_user`: its tab has the user's saved logins. Ask the user to click "Share with
+Agent" on the tab, then find its ID with `shared_browser_pages`.
 
 ## Pick the tool
 

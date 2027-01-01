@@ -56,6 +56,31 @@ export async function sharedPages(token: vscode.CancellationToken): Promise<Shar
 	return pages;
 }
 
+/** The part of VS Code's proposed "browser" API the bridge uses (vscode.proposed.browser.d.ts). */
+interface BrowserApi {
+	openBrowserTab?(url: string, options?: { preserveFocus?: boolean; background?: boolean }): Thenable<unknown>;
+}
+
+/**
+ * Opens a tab as the user does, so it gets the session with their saved logins. The tab is not
+ * shared with the agent. Throws an error the agent can act on when the proposed API is missing.
+ */
+export async function openTabAsUser(url: string): Promise<void> {
+	const { openBrowserTab } = vscode.window as BrowserApi;
+	if (!openBrowserTab) {
+		throw new Error('This VS Code version has no API that opens a browser tab with the user\'s saved logins. Ask the user to update VS Code, or to open the page in the integrated browser themselves and click "Share with Agent".');
+	}
+	try {
+		await openBrowserTab(url, { background: true, preserveFocus: true }); // preserveFocus alone still puts the tab in front of the user's file.
+	} catch (err) {
+		// VS Code's message names a command line switch. The user's lasting fix is argv.json.
+		if (/API proposal/.test(String(err))) {
+			throw new Error('VS Code does not let the bridge open a tab with the user\'s saved logins yet. Ask the user to run "Preferences: Configure Runtime Arguments", add "enable-proposed-api": ["klaster1.vscode-bridge-for-claude-code"] to argv.json, then quit and start VS Code. A window reload is not enough.');
+		}
+		throw err;
+	}
+}
+
 /** Cuts a Select All on a long page. */
 const maxSelection = 100_000;
 

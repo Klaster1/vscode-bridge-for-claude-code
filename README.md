@@ -29,12 +29,17 @@ this file for type errors", and Claude picks the tool.
 | `semantic_search`, `vscode_api_reference` | Copilot's codebase search and VS Code API reference. Needs GitHub Copilot, signed in. |
 | `terminal_selection`, `terminal_last_command` | The text selected in the terminal, and the terminal's last command. Needs VS Code chat. |
 | `open_browser_page`, `read_page`, `screenshot_page`, `click_element` and other browser tools | Open, read and screenshot pages in VS Code's integrated browser, click, hover, drag and type there, and run Playwright code. Needs `workbench.browser.enableChatTools` on. |
+| `open_browser_page_as_user` | Opens a page in a browser tab that uses your saved logins. Needs the `argv.json` line from [Install](#install). |
 
 Claude also knows the steps for sharp page screenshots, page videos and VS Code commands, such as
 a diff or a comment box on a pull request line. Ask for the result.
 
 To show Claude a page you have open in the integrated browser, press **Share with Agent** in
 the page toolbar. Claude knows which pages you share, so "this page" needs no explanation.
+
+For a site that needs your login, ask Claude to open the page with your logins. The tab opens in the
+background. Sign in if the site asks, then press **Share with Agent**. VS Code keeps the login for
+the next tab, also after a restart. A site that signs you out when a browser closes asks you again.
 
 ![A page in the integrated browser, shared with Claude](docs/screenshots/browser-shared-page.png)
 
@@ -137,7 +142,8 @@ the Marketplace.
    In a Claude Code session, run `/plugin marketplace add Klaster1/vscode-bridge-for-claude-code`,
    then `/plugin install vscode-bridge@vscode-bridge`.
 5. Run **Preferences: Configure Runtime Arguments**, add this line to `argv.json` and restart
-   VS Code. It lets Claude use the browser without a confirmation dialog.
+   VS Code. It lets Claude use the browser without a confirmation dialog, and open
+   pages with your saved logins.
 
    ```jsonc
    "enable-proposed-api": ["klaster1.vscode-bridge-for-claude-code"]
